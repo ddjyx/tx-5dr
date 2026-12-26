@@ -1,4 +1,4 @@
-name: TX-5DR PR 147 desktop test packages
+name: TX-5DR PR 147 Apple Silicon test package
 on:
   push:
     branches: [build/pr147-d17bb54a-desktop]
@@ -12,20 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2022
-            platform: win32
-            arch: x64
-            artifact_name: tx-5dr-windows-x64
-
           - os: xcode-27
             platform: darwin
             arch: arm64
             artifact_name: tx-5dr-macos-arm64
-
-          - os: macos-15-intel
-            platform: darwin
-            arch: x64
-            artifact_name: tx-5dr-macos-x64
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
