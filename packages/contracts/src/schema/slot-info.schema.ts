@@ -94,6 +94,10 @@ export const FrameMessageSchema = z.object({
   message: z.string(),
   /** 置信度 0-1 */
   confidence: z.number().min(0).max(1).default(1.0),
+  /** Decoded free text has no station identity, even when it resembles a CQ. */
+  isFreeText: z.boolean().optional(),
+  /** Uncertain station identity. Display the frame but exclude it from automated calls. */
+  lowConfidence: z.boolean().optional(),
   /** Native receive provenance, never part of the over-the-air text. */
   decodeSource: z.string().max(32).optional(),
   /** 基于日志本的分析结果（可选，仅在客户端定制化数据中提供） */

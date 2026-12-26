@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FT8_WINDOW_PRESETS, MODES, SLOT_PACK_HISTORY_LIMIT } from '@tx5dr/contracts';
 import type { DecodeResult, SlotPack } from '@tx5dr/contracts';
+import { freeTextMarker } from '../../decode/freeTextMarker.js';
 import { SlotPackManager } from '../SlotPackManager.js';
 
 function buildDecodeResult(
@@ -90,7 +91,81 @@ describe('SlotPackManager event routing', () => {
     expect(emittedPack.frames.some((f) => f.message === 'CQ BG5DRB PM00')).toBe(true);
   });
 
-  it('drops bare single-callsign decode frames before storing or emitting slot packs', () => {
+  it.each(['batch', 'progress'] as const)('separates free text from low-confidence FT8 calls on %s', delivery => {
+    const manager = new SlotPackManager();
+    manager.setPersistenceEnabled(false);
+    const pack = manager.processDecodeResult(buildDecodeResult(45_000, [
+      { message: 'TNX73', snr: -1 },
+      { message: '  HNY2026 ', snr: -2 },
+      { message: '73 DE BA1ABC', snr: -4 },
+      { message: 'BG2BFG', snr: -5 },
+      { message: 'CQ K1ABC', snr: -7 },
+    ]), delivery);
+    expect(pack?.frames.filter(f => f.lowConfidence).map(f => f.message)).toEqual(['BG2BFG']);
+    expect(pack?.frames.map(f => [f.message, f.isFreeText])).toEqual([
+      ['TNX73', true], ['  HNY2026 ', true], ['73 DE BA1ABC', true],
+      ['BG2BFG', undefined], ['CQ K1ABC', undefined],
+    ]);
+  });
+
+  it('preserves separate free-text and protocol decodes with identical text', () => {
+    const manager = new SlotPackManager();
+    manager.setPersistenceEnabled(false);
+    const result = buildDecodeResult(45_000, [
+      { message: 'CQ K1ABC', snr: -4 },
+      { message: 'CQ K1ABC', snr: -2 },
+    ]);
+    result.frames[0].isFreeText = true;
+    const pack = manager.processDecodeResult(result);
+    expect(pack?.frames.map(frame => frame.isFreeText)).toEqual([true, undefined]);
+    expect(manager.getLastMessageFromCallsign('K1ABC')?.message.snr).toBe(-2);
+  });
+
+  it('uses the current receive policy and respects decoder flags', () => {
+    let mode: 'smart' | 'protocol' | 'regex' | null = null;
+    const manager = new SlotPackManager({ getFT8ReceivePolicy: () => ({ freeTextMode: mode, checkBuiltin: false }) });
+    manager.setPersistenceEnabled(false);
+    const decode = (start: number, metadata: object = {}) => {
+      const result = buildDecodeResult(start, [{ message: 'TNX73', snr: -1 }]);
+      Object.assign(result.frames[0], freeTextMarker(metadata));
+      return manager.processDecodeResult(result)?.frames;
+    };
+    expect(decode(15_000)?.[0].lowConfidence).toBe(true);
+    mode = 'protocol';
+    expect(decode(30_000)?.[0].lowConfidence).toBe(true);
+    expect(decode(45_000, { i3: 0, n3: 0 })?.[0].isFreeText).toBe(true);
+    mode = 'smart';
+    expect(decode(60_000, { i3: 0, n3: 5 })?.[0].lowConfidence).toBe(true);
+    expect(decode(75_000, { i3: 0, n3: '0' })?.[0].isFreeText).toBe(true);
+    mode = 'regex';
+    expect(decode(90_000, { i3: 1 })?.[0].isFreeText).toBe(true);
+    manager.setMode(MODES.FT4);
+    expect(decode(105_000)).toEqual([]);
+  });
+
+  it('checks decoded senders with the enabled model independently of native confidence', () => {
+    let checkBuiltin = false;
+    const manager = new SlotPackManager({ getFT8ReceivePolicy: () => ({ freeTextMode: 'smart', checkBuiltin }) });
+    manager.setPersistenceEnabled(false);
+    const messages = [
+      { message: 'CQ ABC123XYZ', snr: 15, confidence: 1 },
+      { message: 'CQ K1ABC', snr: -18, confidence: 0 },
+      { message: 'CQ 999999', snr: -5 },
+      { message: '<...> K1ABC 73', snr: -1 },
+      { message: 'TNX73', snr: 3 },
+    ];
+    const first = manager.processDecodeResult(buildDecodeResult(15_000, messages));
+    expect(first?.frames.filter(f => f.lowConfidence).map(f => f.message)).toEqual(['CQ 999999', '<...> K1ABC 73']);
+    checkBuiltin = true;
+    const next = manager.processDecodeResult(buildDecodeResult(30_000, messages));
+    expect(next?.frames.filter(f => f.lowConfidence).map(f => f.message)).toEqual([
+      'CQ ABC123XYZ', 'CQ 999999', '<...> K1ABC 73',
+    ]);
+    expect(next?.frames[0].confidence).toBe(1);
+    expect(next?.frames[1].confidence).toBe(0);
+  });
+
+  it('retains low-confidence single callsigns for display and history', () => {
     const manager = new SlotPackManager();
     manager.setPersistenceEnabled(false);
 
@@ -105,21 +180,22 @@ describe('SlotPackManager event routing', () => {
       { message: 'VK9BSA', snr: -3 },
     ]));
 
-    expect(returnedPack?.frames).toEqual([]);
+    expect(returnedPack?.frames.map(f => f.message)).toEqual(['BG2BFG', 'BH6AJS', 'VK9BSA']);
+    expect(returnedPack?.frames.every(f => f.lowConfidence)).toBe(true);
     expect(returnedPack?.stats.totalDecodes).toBe(1);
-    expect(returnedPack?.stats.successfulDecodes).toBe(0);
-    expect(returnedPack?.stats.totalFramesBeforeDedup).toBe(0);
-    expect(returnedPack?.stats.totalFramesAfterDedup).toBe(0);
-    expect(returnedPack?.decodeHistory[0]?.frameCount).toBe(0);
+    expect(returnedPack?.stats.successfulDecodes).toBe(1);
+    expect(returnedPack?.stats.totalFramesBeforeDedup).toBe(3);
+    expect(returnedPack?.stats.totalFramesAfterDedup).toBe(3);
+    expect(returnedPack?.decodeHistory[0]?.frameCount).toBe(3);
 
     expect(slotPackUpdatedSpy).toHaveBeenCalledTimes(1);
     expect(slotPackDecodeUpdatedSpy).toHaveBeenCalledTimes(1);
-    expect((slotPackUpdatedSpy.mock.calls[0]?.[0] as SlotPack).frames).toEqual([]);
-    expect((slotPackDecodeUpdatedSpy.mock.calls[0]?.[0] as SlotPack).frames).toEqual([]);
-    expect(manager.getSlotPack('slot-45000')?.frames).toEqual([]);
+    expect((slotPackUpdatedSpy.mock.calls[0]?.[0] as SlotPack).frames).toEqual(returnedPack?.frames);
+    expect((slotPackDecodeUpdatedSpy.mock.calls[0]?.[0] as SlotPack).frames).toEqual(returnedPack?.frames);
+    expect(manager.getSlotPack('slot-45000')?.frames).toEqual(returnedPack?.frames);
   });
 
-  it('keeps protocol messages while dropping only bare callsigns from the same decode result', () => {
+  it('marks only bare callsigns in a mixed batch of valid protocol messages', () => {
     const manager = new SlotPackManager();
     manager.setPersistenceEnabled(false);
 
@@ -134,7 +210,7 @@ describe('SlotPackManager event routing', () => {
     ]));
 
     expect(slotPack?.frames.map((frame) => frame.message)).toEqual([
-      'BG2BFG K6QQX RRR',
+      'BG2BFG', 'BG2BFG K6QQX RRR',
       'BH6AJS VK9BSA RR73',
       'CQ VK9BSA NH87',
       'VK9BSA BH6AJS +27',
@@ -142,9 +218,10 @@ describe('SlotPackManager event routing', () => {
       'VK9BSA BH6AJS 73',
     ]);
     expect(slotPack?.stats.successfulDecodes).toBe(1);
-    expect(slotPack?.stats.totalFramesBeforeDedup).toBe(6);
-    expect(slotPack?.stats.totalFramesAfterDedup).toBe(6);
-    expect(slotPack?.decodeHistory[0]?.frameCount).toBe(6);
+    expect(slotPack?.frames.filter(f => f.lowConfidence).map(f => f.message)).toEqual(['BG2BFG']);
+    expect(slotPack?.stats.totalFramesBeforeDedup).toBe(7);
+    expect(slotPack?.stats.totalFramesAfterDedup).toBe(7);
+    expect(slotPack?.decodeHistory[0]?.frameCount).toBe(7);
   });
 
   it('retains only the latest effective slot packs', () => {

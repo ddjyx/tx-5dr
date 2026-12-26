@@ -1,6 +1,7 @@
 import type { DecodeSession, DecoderPool, Message, SessionOptions } from '@boybook/ft8rs-node';
 import { DecodeSessionCancelledError, type DecodeSessionCancelReason } from '@tx5dr/core';
 import { Ft8DxCallSchema, type DecodeRequest, type DecodeResult, type FrameMessage } from '@tx5dr/contracts';
+import { freeTextMarker } from './freeTextMarker.js';
 import { resampleAudioProfessional } from '../utils/audioUtils.js';
 
 function frame(row: Message): FrameMessage {
@@ -10,6 +11,7 @@ function frame(row: Message): FrameMessage {
     message: row.text, snr: row.snr < 0 && magnitude !== 0 ? -magnitude : magnitude,
     dt: row.deltaTime, freq: row.deltaFrequency,
     decodeSource: row.provenance,
+    ...freeTextMarker(row),
     // The binding provides a source, not a calibrated confidence score.
     confidence: 0,
   };

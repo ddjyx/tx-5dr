@@ -98,6 +98,7 @@ export class OperatorScopedSlotPackProjectionService {
     operatorId: string,
     band: string,
   ): Promise<LogbookAnalysis | undefined> {
+    if (frame.isFreeText) return undefined;
     const sender = FT8MessageParser.parseDecodedSender(frame.message);
     if (!sender) return undefined;
 

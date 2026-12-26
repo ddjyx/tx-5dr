@@ -141,6 +141,7 @@
     "waitingSignal": "等待信号..."
   },
   "framesTable": {
+    "lowConfidence": "低置信度",
     "freq": "频率",
     "message": "信息",
     "location": "位置",

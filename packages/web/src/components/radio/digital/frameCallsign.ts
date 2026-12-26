@@ -2,11 +2,13 @@ import { FT8MessageParser } from '@tx5dr/core';
 
 export interface FrameCallsignSource {
   message: string;
+  isFreeText?: boolean;
   logbookAnalysis?: { callsign?: string };
 }
 
 /** Resolve a strictly decoded sender; never guess an RF target from arbitrary raw tokens. */
 export function resolveFrameCallsign(frame: FrameCallsignSource): string | undefined {
+  if (frame.isFreeText) return undefined;
   const analyzedCallsign = frame.logbookAnalysis?.callsign?.trim();
   if (analyzedCallsign) return analyzedCallsign;
 

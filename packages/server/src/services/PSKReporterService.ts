@@ -244,6 +244,7 @@ export class PSKReporterService extends EventEmitter<PSKReporterEvents> {
     rfFrequency: number,
     flowStartSeconds: number
   ): PSKReporterSpot | null {
+    if (frame.isFreeText) return null;
     try {
       // 解析 FT8 消息
       const parsedMessage = FT8MessageParser.parseMessage(frame.message);

@@ -484,6 +484,11 @@ hooks: {
 `onSlotActivity` 保存 Host 提供的 `FrameMessage` 与对应 `SlotInfo`，不要从
 `ParsedFT8Message` 构造不存在的字段。
 
+从 SDK 2.10.0 起，`onSlotActivity` 可通过 `frame.isFreeText` 识别自由文本，
+通过 `frame.lowConfidence` 识别呼号可信度较低的接收帧。`onDecode` 中对应的
+消息分别使用 `message.type === 'custom'` 和 `lowConfidence`。Host 保留这些
+观测供显示和监控，自动呼叫候选会跳过它们。旧记录可能缺少这两个可选标记。
+
 Hook 应尽快返回。耗时 I/O 应显式 `await`、处理失败，并允许 invocation 被取消；
 不要在 hook 中启动无法追踪的后台 continuation。
 

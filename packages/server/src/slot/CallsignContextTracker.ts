@@ -78,6 +78,7 @@ export class CallsignContextTracker {
     const snrByCallsign = new Map<string, number>();
 
     for (const frame of slotPack.frames) {
+      if (frame.isFreeText) continue;
       try {
         const parsed = parseFT8Message(frame.message);
         this.updateFromParsedMessage(parsed, now);

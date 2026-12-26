@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SlotPack } from '@tx5dr/contracts';
 import { parseCallsignFilterRules } from '@tx5dr/core';
+import { resolveFrameCallsign } from './frameCallsign';
 import { createSlotPackFrameProjector } from './slotPackFrameProjection';
 
 const options = { slotMs: 15000, filterRules: [], dxccBlockEnabled: false, blockedDxccEntityCodes: [] };
@@ -31,6 +32,30 @@ describe('slot pack display projection', () => {
     expect(visible[0].locationCallsign).toBe('JE3GUG');
     const filtered = createSlotPackFrameProjector({ ...options, ...filter })([source]);
     expect(filtered[0].messages.map(row => row.message)).toEqual(['JA7RL/04 <...> RR73', 'JA2GHP 9M2MAD +14']);
+  });
+
+  it('retains suspect CQ text and its sender for manual inspection', () => {
+    const source = pack(15000, 'CQ JA1AAA');
+    source.frames[0].lowConfidence = true;
+    const row = createSlotPackFrameProjector(options)([source])[0].messages[0];
+    expect(row.lowConfidence).toBe(true);
+    expect(row.message).toBe('CQ JA1AAA');
+    expect(resolveFrameCallsign(row)).toBe('JA1AAA');
+  });
+
+  it('shows flagged text verbatim without exposing a callsign or stale analysis', () => {
+    const source = pack(15000, 'CQ JA1AAA');
+    source.frames[0].isFreeText = true;
+    source.frames[0].logbookAnalysis = { callsign: 'JA1AAA', dxccId: 339 };
+    const [group] = createSlotPackFrameProjector({
+      ...options, filterRules: parseCallsignFilterRules(['JA'], 'blocklist'),
+      dxccBlockEnabled: true, blockedDxccEntityCodes: ['339'],
+    })([source]);
+    const [row] = group.messages;
+    expect(row.message).toBe('CQ JA1AAA');
+    expect(row.locationCallsign).toBeUndefined();
+    expect(row.logbookAnalysis).toBeUndefined();
+    expect(resolveFrameCallsign(row)).toBeUndefined();
   });
 
   it('keeps unchanged historical groups and rows when one slot is revised', () => {

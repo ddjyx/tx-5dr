@@ -204,7 +204,7 @@ export class ClockCoordinator {
       if (!this.deps.reviewService || (mode !== 'FT8' && mode !== 'FT4') || !frequency) return;
       this.deps.reviewService.observeRx({
         mode, startMs: slotPack.startMs, frequency,
-        frames: slotPack.frames.filter(frame => frame.snr !== -999).map(frame => ({
+        frames: slotPack.frames.filter(frame => frame.snr !== -999 && !frame.isFreeText).map(frame => ({
           message: frame.message, snr: frame.snr, freq: frame.freq, confidence: frame.confidence,
         })),
       });

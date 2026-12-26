@@ -23,6 +23,11 @@ export function createSlotPackFrameProjector(options: ProjectionOptions) {
     const messages: FrameDisplayMessage[] = [];
     for (const frame of pack.frames) {
       if (frame.snr === -999) continue;
+      const row = { utc, db: frame.snr, dt: frame.dt, freq: Math.round(frame.freq), message: frame.message };
+      if (frame.isFreeText) {
+        messages.push({ ...row, isFreeText: true });
+        continue;
+      }
       if (options.filterRules.length > 0 || options.dxccBlockEnabled) {
         const sender = resolveFrameCallsign(frame);
         if (options.filterRules.length > 0 && sender && !evaluateCallsignFilter(sender, options.filterRules)) continue;
@@ -35,7 +40,8 @@ export function createSlotPackFrameProjector(options: ProjectionOptions) {
       }
       const location = parseFT8LocationInfo(frame.message);
       messages.push({
-        utc, db: frame.snr, dt: frame.dt, freq: Math.round(frame.freq), message: frame.message,
+        ...row,
+        ...(frame.lowConfidence && { lowConfidence: true }),
         ...(location.callsign && { locationCallsign: location.callsign }),
         ...(location.country && { country: location.country }),
         ...(location.countryZh && { countryZh: location.countryZh }),

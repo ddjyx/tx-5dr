@@ -4573,6 +4573,50 @@ describe('PluginManager standard-qso late re-decision', () => {
     await pluginManager.shutdown();
   });
 
+  it('skips a stronger low-confidence CQ and replies to the eligible station', async () => {
+    const { operator, pluginManager } = await createRuntimeHarness({
+      myCallsign: 'BG7XTV', myGrid: 'OL32', autoReplyToCQ: true,
+    });
+    const pack = createSlotPack(createSlotInfo(15_000), [
+      { message: 'CQ K1ABC FN42', snr: 12, freq: 1300 },
+      { message: 'CQ JA1AAA PM95', snr: -9, freq: 1600 },
+    ]);
+    pack.frames[0].lowConfidence = true;
+    await (pluginManager as any).handleSlotStart(createSlotInfo(30_000), pack);
+    expect(pluginManager.getOperatorRuntimeStatus(operator.config.id).context?.targetCallsign).toBe('JA1AAA');
+  });
+
+  it.each(['CQ K1ABC FN42', 'K1ABC', '<K1ABC>'])('rejects a name-only proposal for low-confidence %s', async message => {
+    const { operator, pluginManager, dataDir } = await createRuntimeHarness({ startOperator: false });
+    await writeUserPlugin(dataDir, 'uncertain-autocall', `
+      export default {
+        name: 'uncertain-autocall', version: '1.0.0', type: 'utility',
+        hooks: { onAutoCallCandidate() { return { callsign: 'K1ABC' }; } },
+      };
+    `);
+    await pluginManager.rescanPlugins();
+    const pack = createSlotPack(createSlotInfo(15_000), [{ message, snr: 12, freq: 1300 }]);
+    pack.frames[0].lowConfidence = true;
+    await (pluginManager as any).handleSlotStart(createSlotInfo(30_000), pack);
+    expect(operator.isTransmitting).toBe(false);
+    expect(pluginManager.getOperatorRuntimeStatus(operator.config.id).context?.targetCallsign).toBeUndefined();
+  });
+
+  it('does not auto-reply to free text resembling a standard CQ', async () => {
+    const { operator, pluginManager } = await createRuntimeHarness({
+      myCallsign: 'BG7XTV', myGrid: 'OL32', autoReplyToCQ: true,
+    });
+    const pack = createSlotPack(createSlotInfo(15_000), [
+      { message: 'CQ K1ABC FN42', snr: -5, freq: 1300 },
+    ]);
+    pack.frames[0].isFreeText = true;
+    await (pluginManager as any).handleSlotStart(createSlotInfo(30_000), pack);
+    const status = pluginManager.getOperatorRuntimeStatus(operator.config.id);
+    expect(status.context?.targetCallsign).toBeUndefined();
+    expect(status.currentSlot).toBe('TX6');
+    await pluginManager.shutdown();
+  });
+
   it('does not auto-reply to a partial-decode CQ', async () => {
     const { operator, pluginManager } = await createRuntimeHarness({
       myCallsign: 'BG7XTV',

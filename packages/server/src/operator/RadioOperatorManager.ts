@@ -3322,6 +3322,7 @@ export class RadioOperatorManager {
       }
 
       for (const frame of slotPack.frames) {
+        if (frame.isFreeText) continue;
         const upperMessage = frame.message.toUpperCase();
         if (!upperMessage.includes(targetCallsign) && !upperMessage.includes(myCallsign)) {
           continue;

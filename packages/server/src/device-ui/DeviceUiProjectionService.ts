@@ -743,7 +743,7 @@ function currentOperatorMessages(status: OperatorStatus | undefined): string[] {
 
 function toFrameSnapshot(frame: SlotPack['frames'][number], slotPack: SlotPack): DeviceUiFrameSnapshot {
   const message = stringOrNull(frame?.message) ?? '';
-  const locationInfo = message ? parseFT8LocationInfo(message) : {};
+  const locationInfo = message && !frame?.isFreeText ? parseFT8LocationInfo(message) : {};
   return {
     slotId: stringOrNull(slotPack.slotId),
     slotStartMs: numberOrNull(slotPack.startMs),

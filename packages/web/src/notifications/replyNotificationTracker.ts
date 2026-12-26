@@ -66,7 +66,7 @@ export class ReplyNotificationTracker {
     this.latestStartMs = Math.max(this.latestStartMs, pack.startMs);
     let firstReply = false;
     for (const frame of pack.frames) {
-      if (frame.snr === -999 || frame.operatorId) continue;
+      if (frame.snr === -999 || frame.operatorId || frame.isFreeText || frame.lowConfidence) continue;
       const message = frame.message.trim().toUpperCase().replace(/\s+/g, ' ');
       if (slot.messages.has(message)) continue;
       slot.messages.add(message);

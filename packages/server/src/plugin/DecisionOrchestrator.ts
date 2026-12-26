@@ -34,6 +34,10 @@ import type { OperatorCommandToken } from '../transmission/OperatorIntentCoordin
 
 const logger = createLogger('DecisionOrchestrator');
 
+function isActionableDecode(message: ParsedFT8Message): boolean {
+  return !message.lowConfidence && !message.isPartialDecode && message.message.type !== FT8MessageType.CUSTOM;
+}
+
 interface SilentDirectedCallGate {
   expiresAtWallMs: number;
   expiresAtSlotStartMs: number;
@@ -107,7 +111,7 @@ export class DecisionOrchestrator {
         : [];
       if (!this.isCommandCurrent(token, signal)) return;
       // 决策分水岭：部分解码消息仅供广播/监控观察，绝不进入任何自动决策路径
-      const actionableMessages = parsedMessages.filter((message) => !message.isPartialDecode);
+      const actionableMessages = parsedMessages.filter(isActionableDecode);
       const hasTargetQueue = this.deps.hasTargetQueue?.(operatorId) === true;
       const observationSlotInfo = slotPack
         ? this.buildSlotInfoFromSlotPack(slotPack)
@@ -181,7 +185,7 @@ export class DecisionOrchestrator {
           (instance) => this.deps.getCtxForInstance(instance),
         );
         if (!this.isCommandCurrent(token, signal)) return;
-        await this.applyAutoCallProposal(operatorId, slotInfo, automaticTargetMessages, autoCallProposals, token);
+        await this.applyAutoCallProposal(operatorId, slotInfo, automaticTargetMessages, autoCallProposals, token, parsedMessages);
       }
 
       if (!operator.isTransmitting || !this.isCommandCurrent(token, signal)) return;
@@ -365,7 +369,7 @@ export class DecisionOrchestrator {
       const slotInfo = this.buildSlotInfoFromSlotPack(slotPack);
       const parsedMessages = await this.parseSlotPackMessages(slotPack, operatorId);
       if (!this.isCommandCurrent(token, signal)) return false;
-      const actionableMessages = parsedMessages.filter((message) => !message.isPartialDecode);
+      const actionableMessages = parsedMessages.filter(isActionableDecode);
       const observationChanged = this.deps.observeStrategyMessages?.(
         operatorId,
         actionableMessages,
@@ -418,7 +422,7 @@ export class DecisionOrchestrator {
 
     const parsedMessages = await this.parseSlotPackMessages(slotPack, operatorId);
     if (!this.isCommandCurrent(token, signal)) return false;
-    const actionableMessages = parsedMessages.filter((message) => !message.isPartialDecode);
+    const actionableMessages = parsedMessages.filter(isActionableDecode);
     this.deps.observeStrategyMessages?.(
       operatorId,
       actionableMessages,
@@ -613,7 +617,7 @@ export class DecisionOrchestrator {
     // 部分解码消息（含 `<...>` 未解码呼号占位符）不得作为自动决策输入，
     // 但需保留在 parsedMessages 中供广播/监控 hook 观察原始解码。
     return {
-      message: FT8MessageParser.parseMessage(frame.message),
+      message: frame.isFreeText ? { type: FT8MessageType.CUSTOM } : FT8MessageParser.parseMessage(frame.message),
       snr: frame.snr === -999 ? LOCAL_OPERATOR_SIMULATED_SNR : frame.snr,
       dt: frame.dt,
       df: frame.freq,
@@ -621,7 +625,8 @@ export class DecisionOrchestrator {
       slotId: slotPack.slotId,
       timestamp: slotPack.startMs,
       isPartialDecode: FT8MessageParser.rawContainsUndecodedCallsign(frame.message),
-      logbookAnalysis: frame.logbookAnalysis,
+      ...(frame.lowConfidence && { lowConfidence: true }),
+      logbookAnalysis: frame.isFreeText ? undefined : frame.logbookAnalysis,
     };
   }
 
@@ -654,7 +659,7 @@ export class DecisionOrchestrator {
 
       const parsedMessage = this.parseFrame(frame, slotPack);
 
-      if (isLocalTxEcho || parsedMessage.isPartialDecode) {
+      if (isLocalTxEcho || !isActionableDecode(parsedMessage)) {
         // 部分解码消息跳过日志本分析，避免以 `...` 查询产生 isNewCallsign 假象污染排序
         return parsedMessage;
       }
@@ -737,7 +742,7 @@ export class DecisionOrchestrator {
 
     return messages.filter((message) => {
       // 部分解码消息不可作为自动目标候选
-      if (message.isPartialDecode) {
+      if (!isActionableDecode(message)) {
         return false;
       }
       const decision = evaluateAutomaticTargetEligibility(operator.config.myCallsign, message);
@@ -774,7 +779,7 @@ export class DecisionOrchestrator {
     const filteredKeys = new Set(filteredMessages.map(getParsedMessageKey));
     const preservedMessages = sourceMessages.filter((message) => {
       // 部分解码消息（如 Fox `<...>` 哈希）不可作为进行中 QSO 的协议消息被抢救
-      if (message.isPartialDecode) {
+      if (!isActionableDecode(message)) {
         return false;
       }
       if (filteredKeys.has(getParsedMessageKey(message))) {
@@ -806,7 +811,7 @@ export class DecisionOrchestrator {
     message: ParsedFT8Message,
     myCallsign: string,
   ): boolean {
-    if (message.isPartialDecode) {
+    if (!isActionableDecode(message)) {
       return false;
     }
     const target = getParsedMessageTargetCallsign(message.message);
@@ -822,7 +827,7 @@ export class DecisionOrchestrator {
     message: ParsedFT8Message,
     myCallsign: string,
   ): boolean {
-    if (message.isPartialDecode) {
+    if (!isActionableDecode(message)) {
       return false;
     }
     const target = getParsedMessageTargetCallsign(message.message);
@@ -841,7 +846,7 @@ export class DecisionOrchestrator {
     targetCallsign: string,
     myCallsign: string,
   ): boolean {
-    if (message.isPartialDecode) {
+    if (!isActionableDecode(message)) {
       return false;
     }
     if (message.message.type === FT8MessageType.FOX_RR73) {
@@ -1466,6 +1471,7 @@ export class DecisionOrchestrator {
     messages: ParsedFT8Message[],
     proposals: AutoCallProposalResult[],
     token: OperatorCommandToken,
+    observations: ParsedFT8Message[],
   ): Promise<void> {
     if (proposals.length === 0 || !this.isOperatorPureStandby(operatorId)) {
       return;
@@ -1475,7 +1481,7 @@ export class DecisionOrchestrator {
     const ranked = proposals
       .filter((entry) =>
         !isUndecodedCallsignPlaceholder(entry.proposal.callsign)
-        && this.isAutoCallProposalEligible(operatorId, entry, messages))
+        && this.isAutoCallProposalEligible(operatorId, entry, messages, observations))
       .map((entry) => this.normalizeAutoCallProposal(operatorId, slotInfo, messages, entry))
       .map((entry) => ({
         ...entry,
@@ -1533,6 +1539,7 @@ export class DecisionOrchestrator {
     operatorId: string,
     entry: AutoCallProposalResult,
     messages: ParsedFT8Message[],
+    observations: ParsedFT8Message[],
   ): boolean {
     const operator = this.deps.getOperatorById(operatorId);
     if (!operator) {
@@ -1549,8 +1556,20 @@ export class DecisionOrchestrator {
       return false;
     }
 
+    const source = entry.proposal.lastMessage?.message;
+    if (source?.lowConfidence || source?.isFreeText) return false;
     const sourceMessage = this.findProposalSourceMessage(entry.proposal, messages);
     if (!sourceMessage) {
+      // A name-only proposal can refer to a decode excluded before scoring.
+      const blocked = observations.some(observation => {
+        if (isActionableDecode(observation)) return false;
+        if (source?.message === observation.rawMessage) return true;
+        const sender = getParsedMessageSenderCallsign(observation.message);
+        if (sender) return callsignMatches(sender, entry.proposal.callsign);
+        const token = observation.rawMessage.trim().replace(/^<|>$/g, '');
+        return !/\s/.test(token) && callsignMatches(token, entry.proposal.callsign);
+      });
+      if (blocked) return false;
       logger.debug('Auto call proposal could not be validated against a source message, keeping proposal for compatibility', {
         operatorId,
         pluginName: entry.pluginName,
@@ -1790,7 +1809,7 @@ export class DecisionOrchestrator {
   private buildDecisionMessageSet(slotPack: SlotPack, operatorId: string): Set<string> {
     return new Set(
       slotPack.frames
-        .filter((frame) => !(frame.snr === -999 && frame.operatorId === operatorId))
+        .filter((frame) => !frame.isFreeText && !frame.lowConfidence && !(frame.snr === -999 && frame.operatorId === operatorId))
         .map((frame) => frame.message),
     );
   }

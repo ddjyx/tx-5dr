@@ -1196,6 +1196,14 @@ export class ConfigManager {
     return { ...this.config };
   }
 
+  getFT8ReceivePolicy() {
+    const config = this.config.callsignAi ?? DEFAULT_CALLSIGN_AI_CONFIG;
+    return {
+      freeTextMode: config.skipFreeText ? config.freeTextMode : null,
+      checkBuiltin: config.enabled && config.provider === 'builtin',
+    };
+  }
+
   getCallsignAiConfig(): CallsignAiConfig {
     if (this.config.callsignAi) return { ...this.config.callsignAi };
 
@@ -1214,17 +1222,23 @@ export class ConfigManager {
       return { ...DEFAULT_CALLSIGN_AI_CONFIG };
     }
 
-    return { enabled: true, provider, endpoint, model, apiKey };
+    return { ...DEFAULT_CALLSIGN_AI_CONFIG, enabled: true, provider, endpoint, model, apiKey };
   }
 
   private buildCallsignAiConfig(update: UpdateCallsignAiSettingsRequest): CallsignAiConfig {
-    if (update.provider === 'builtin') return CallsignAiConfigSchema.parse(update);
-
     const current = this.getCallsignAiConfig();
+    // Older clients only send the provider settings.
+    const freeText = {
+      skipFreeText: update.skipFreeText ?? current.skipFreeText,
+      freeTextMode: update.freeTextMode ?? current.freeTextMode,
+    };
+    if (update.provider === 'builtin') return CallsignAiConfigSchema.parse({ ...update, ...freeText });
+
     const sameEndpoint = current.provider === update.provider && current.endpoint === update.endpoint;
     const savedKey = sameEndpoint ? current.apiKey : '';
     const apiKey = update.clearApiKey ? '' : update.apiKey?.trim() || savedKey;
     const next = CallsignAiConfigSchema.parse({
+      ...freeText,
       enabled: update.enabled,
       provider: update.provider,
       model: update.model,

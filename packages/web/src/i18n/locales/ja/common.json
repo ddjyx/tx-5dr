@@ -141,6 +141,7 @@
     "waitingSignal": "信号待ち中..."
   },
   "framesTable": {
+    "lowConfidence": "低信頼度",
     "freq": "周波数",
     "message": "情報",
     "location": "場所",

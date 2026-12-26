@@ -56,14 +56,17 @@ it('defaults to the offline model, persists opt-in and checks decorated calls wi
   try {
     await manager.initialize();
     expect((await app.inject('/ai/settings')).json()).toEqual({
+      skipFreeText: true, freeTextMode: 'smart',
       enabled: false, provider: 'builtin', model: BUILTIN_CALLSIGN_MODEL, endpoint: '', apiKeyConfigured: false,
     });
+    expect(manager.getFT8ReceivePolicy()).toEqual({ freeTextMode: 'smart', checkBuiltin: false });
     expect((await post('K1ABC')).json()).toEqual({ result: 'disabled' });
     const saved = await app.inject({
-      method: 'PUT', url: '/ai/settings', payload: { enabled: true, provider: 'builtin' },
+      method: 'PUT', url: '/ai/settings', payload: { enabled: true, provider: 'builtin', skipFreeText: false, freeTextMode: 'regex' },
     });
     expect(saved.statusCode).toBe(200);
     await manager.initialize();
+    expect(manager.getFT8ReceivePolicy()).toEqual({ freeTextMode: null, checkBuiltin: true });
     expect((await app.inject('/ai')).json()).toEqual({ provider: null, builtin: true });
     for (const callsign of ['k1abc', 'BA1ABC', 'EA8/W1AW/QRP', 'B7/BY7AB/P', 'BG5DRB/MM']) {
       expect((await post(callsign)).json()).toEqual({ result: 'plausible' });
@@ -75,6 +78,8 @@ it('defaults to the offline model, persists opt-in and checks decorated calls wi
       method: 'PUT', url: '/ai/settings', payload: { enabled: true, provider: 'local', ...LOCAL_CALLSIGN_AI_DEFAULTS },
     });
     expect(local.statusCode).toBe(200);
+    expect(manager.getFT8ReceivePolicy().checkBuiltin).toBe(false);
+    expect(local.json()).toMatchObject({ skipFreeText: false, freeTextMode: 'regex' });
     expect((await app.inject('/ai')).json()).toEqual({ provider: '127.0.0.1:11434' });
     const pending = await app.inject({
       method: 'POST', url: '/ai', payload: { callsign: 'W1AW', expectedProvider: null },
@@ -114,6 +119,7 @@ it('returns callsign AI settings without exposing the saved API key', async () =
     provider: 'api',
     model: 'test-model',
     endpoint: 'https://example.invalid/v1/chat/completions',
+    skipFreeText: true, freeTextMode: 'smart',
     apiKeyConfigured: true,
   });
   expect((await app.inject('/ai/settings')).body).not.toContain('test-key');
@@ -125,6 +131,7 @@ it('saves callsign AI settings and only returns the API key configured state', a
     provider: 'api',
     model: 'test-model',
     endpoint: 'https://example.invalid/v1/chat/completions',
+    skipFreeText: true, freeTextMode: 'smart',
     apiKey: 'saved-key',
   });
   const response = await app.inject({
@@ -144,6 +151,7 @@ it('saves callsign AI settings and only returns the API key configured state', a
     provider: 'api',
     model: 'test-model',
     endpoint: 'https://example.invalid/v1/chat/completions',
+    skipFreeText: true, freeTextMode: 'smart',
     apiKeyConfigured: true,
   });
   expect(response.body).not.toContain('saved-key');

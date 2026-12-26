@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
+import { freeTextMarker } from './freeTextMarker.js';
 import type { DecodeRequest, DecodeResult } from '@tx5dr/core';
 import { WSJTXLib, WSJTXMode, type WSJTXDecodeSession, type WSJTXDecodeStage, type DecodeOptions } from 'wsjtx-lib';
 import { resampleAudioProfessional } from '../utils/audioUtils.js';
@@ -223,6 +224,7 @@ export class WSJTXDecodeWorkerCore {
 
     const frames = (messages || []).map((msg: any) => ({
       message: msg.text,
+      ...freeTextMarker(msg),
       snr: msg.snr,
       dt: msg.deltaTime,
       freq: msg.deltaFrequency || 0,

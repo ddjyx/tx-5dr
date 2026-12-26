@@ -43,7 +43,7 @@ export function buildTargetRxFrequencies(
     for (const slotPack of recentSlotPacks) {
       // 在该 SlotPack 的所有 frames 中查找
       for (const frame of slotPack.frames) {
-        if (frame.snr === -999) continue;
+        if (frame.snr === -999 || frame.isFreeText) continue;
         const sender = FT8MessageParser.parseDecodedSenderCallsign(frame.message);
         if (sender === targetCall && sender !== operator.context.myCall) {
           foundFrequency = frame.freq;

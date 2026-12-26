@@ -67,6 +67,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('keeps low-confidence rows visible with one warning', () => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
+  const table = mountTable();
+  const history = group(15_000, ['CQ ABC123XYZ', 'CQ K1ABC']);
+  history.messages[0].lowConfidence = true;
+  table.update([history]);
+  const rows = within(table.scroller);
+  expect(rows.getByText('CQ ABC123XYZ')).toBeDefined();
+  expect(rows.getByText('CQ K1ABC')).toBeDefined();
+  expect(rows.getByText(/lowConfidence|Low confidence/)).toBeDefined();
+});
+
 it('displays whole dB for cached fractional frames and preserves the TX label', () => {
   // jsdom has no layout; the virtualizer needs a nonempty viewport to render rows.
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);

@@ -2759,7 +2759,7 @@ export class WSServer extends WSMessageHandler {
     }
 
     const filteredFrames = projectedSlotPack.frames.filter((frame) => {
-      if (frame.snr === -999) {
+      if (frame.snr === -999 || frame.isFreeText) {
         return true;
       }
 

@@ -293,6 +293,8 @@ export const ParsedFT8MessageSchema = z.object({
    * 部分解码消息不得作为自动呼叫/回复目标，仅供监控与防御使用。
    */
   isPartialDecode: z.boolean().optional(),
+  /** Observable in passive hooks, never eligible as an automatic contact. */
+  lowConfidence: z.boolean().optional(),
   logbookAnalysis: LogbookAnalysisSchema.optional(),
 });
 

@@ -358,7 +358,10 @@ export class DigitalRadioEngine extends EventEmitter<DigitalRadioEngineEvents> {
       decodeWorkerEvents.emit('decodeWorkerRecovered', status);
     });
     this.realEncodeQueue = new WSJTXEncodeWorkQueue(1);
-    this.slotPackManager = new SlotPackManager({ now: () => this.clockSource.now() });
+    this.slotPackManager = new SlotPackManager({
+      now: () => this.clockSource.now(),
+      getFT8ReceivePolicy: () => ConfigManager.getInstance().getFT8ReceivePolicy(),
+    });
     const initialFrequency = ConfigManager.getInstance().getLastSelectedFrequency();
     this.slotPackManager.setFrequencyContext(initialFrequency);
     this.on('frequencyChanged', (data) => {

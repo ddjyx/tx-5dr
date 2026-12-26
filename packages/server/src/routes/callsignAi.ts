@@ -27,6 +27,8 @@ function provider(config: CallsignAiConfig) {
 function settingsView(config: CallsignAiConfig) {
   return CallsignAiSettingsSchema.parse({
     enabled: config.enabled,
+    skipFreeText: config.skipFreeText,
+    freeTextMode: config.freeTextMode,
     provider: config.provider,
     model: config.model,
     endpoint: config.endpoint,

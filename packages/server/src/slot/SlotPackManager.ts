@@ -2,11 +2,11 @@
 // SlotPackManager - 事件处理需要使用any
 
 import { EventEmitter } from 'eventemitter3';
-import type { SlotPack, DecodeResult, FrameMessage, ModeDescriptor, SlotInfo, SlotPackFrequencyContext } from '@tx5dr/contracts';
+import type { FreeTextMode, SlotPack, DecodeResult, FrameMessage, ModeDescriptor, SlotInfo, SlotPackFrequencyContext } from '@tx5dr/contracts';
 import { MODES, SLOT_PACK_HISTORY_LIMIT } from '@tx5dr/contracts';
-import { CycleUtils } from '@tx5dr/core';
+import { CycleUtils, FT8MessageParser, isFT8FreeText } from '@tx5dr/core';
+import { checkBuiltinCallsign } from '../callsign/builtin.js';
 import { SlotPackPersistence } from './SlotPackPersistence.js';
-import { FT8MessageParser } from '@tx5dr/core';
 import { createLogger } from '../utils/logger.js';
 
 const logger = createLogger('SlotPackManager');
@@ -40,10 +40,16 @@ interface DecodeWindowCompletionState {
   sessionCancelled: boolean;
 }
 
+interface FT8ReceivePolicy {
+  freeTextMode: FreeTextMode | null;
+  checkBuiltin: boolean;
+}
+
 interface SlotPackManagerOptions {
   persistence?: SlotPackPersistenceLike;
   /** Calibrated wall clock; slot start times are expressed in it. */
   now?: () => number;
+  getFT8ReceivePolicy?: () => FT8ReceivePolicy;
 }
 
 /**
@@ -61,6 +67,7 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
   /** 上一次 clearInMemory() 的时间戳，用于过滤过时的解码结果 */
   private lastClearTimestamp = 0;
   private readonly now: () => number;
+  private readonly getFT8ReceivePolicy: () => FT8ReceivePolicy;
   /** 本实例开始接收时隙包的时间，早于它的帧只可能存在于持久化日志中 */
   private readonly createdAt: number;
 
@@ -69,6 +76,7 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
     this.persistence = options.persistence ?? new SlotPackPersistence();
     this.now = options.now ?? (() => Date.now());
     this.createdAt = this.now();
+    this.getFT8ReceivePolicy = options.getFT8ReceivePolicy ?? (() => ({ freeTextMode: 'smart', checkBuiltin: false }));
   }
 
   /**
@@ -296,12 +304,11 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
 
     const { slotId } = result;
     const resultTimestamp = this.isValidTimestampMs(result.timestamp) ? result.timestamp : slotStartMs;
-    const filteredFrames = result.frames.filter((frame) => !this.isBareCallsignDecodeFrame(frame));
-    if (delivery === 'progress' && !filteredFrames.length) return null;
-    const droppedFrameCount = result.frames.length - filteredFrames.length;
-    if (droppedFrameCount > 0) {
-      logger.debug(`Dropped ${droppedFrameCount} bare callsign decode frame(s): slot=${slotId}`);
-    }
+    const policy = this.currentMode.name === 'FT8' ? this.getFT8ReceivePolicy() : null;
+    const receivedFrames = policy
+      ? result.frames.map(frame => this.classifyFT8Frame(frame, policy))
+      : result.frames.filter(frame => !this.isBareCallsignDecodeFrame(frame));
+    if (delivery === 'progress' && !receivedFrames.length) return null;
     
     // 获取或创建 SlotPack
     let slotPack = this.slotPacks.get(slotId);
@@ -326,9 +333,9 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
     
     if (delivery === 'progress') {
       this.getDecodeWindowCompletionState(slotId, result.windowIdx).hasDecodeResult = true;
-      slotPack.stats.totalFramesBeforeDedup += filteredFrames.length;
+      slotPack.stats.totalFramesBeforeDedup += receivedFrames.length;
       slotPack.stats.lastUpdated = this.now();
-      slotPack.frames = this.deduplicateAndOptimizeFrames([...slotPack.frames, ...filteredFrames]);
+      slotPack.frames = this.deduplicateAndOptimizeFrames([...slotPack.frames, ...receivedFrames]);
       slotPack.stats.totalFramesAfterDedup = slotPack.frames.length;
       this.bumpUpdateSeq(slotPack);
       if (this.trimSlotPackHistory().has(slotId)) return null;
@@ -340,17 +347,17 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
 
     // 更新解码统计
     slotPack.stats.totalDecodes++;
-    if (filteredFrames.length > 0) {
+    if (receivedFrames.length > 0) {
       slotPack.stats.successfulDecodes++;
     }
-    if (delivery === 'batch') slotPack.stats.totalFramesBeforeDedup += filteredFrames.length;
+    if (delivery === 'batch') slotPack.stats.totalFramesBeforeDedup += receivedFrames.length;
     slotPack.stats.lastUpdated = this.now();
     
     // 添加解码历史
     slotPack.decodeHistory.push({
       windowIdx: result.windowIdx,
       timestamp: resultTimestamp,
-      frameCount: filteredFrames.length,
+      frameCount: receivedFrames.length,
       processingTimeMs: result.processingTimeMs,
       ...(result.queueWaitMs !== undefined ? { queueWaitMs: result.queueWaitMs } : {}),
       ...(result.decodeDepth !== undefined ? { decodeDepth: result.decodeDepth } : {}),
@@ -361,7 +368,7 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
     });
     
     // 合并和去重帧数据。DT 使用解码器返回的原始值，不根据多窗口 offset 二次修正。
-    if (delivery === 'batch') slotPack.frames = this.deduplicateAndOptimizeFrames([...slotPack.frames, ...filteredFrames]);
+    if (delivery === 'batch') slotPack.frames = this.deduplicateAndOptimizeFrames([...slotPack.frames, ...receivedFrames]);
     slotPack.stats.totalFramesAfterDedup = slotPack.frames.length;
     this.bumpUpdateSeq(slotPack);
     const removedSlotIds = this.trimSlotPackHistory();
@@ -469,6 +476,21 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
         logger.error('store final SlotPack batch failed', error);
       });
     }
+  }
+
+  private classifyFT8Frame(frame: FrameMessage, policy: FT8ReceivePolicy): FrameMessage {
+    if (frame.isFreeText || (policy.freeTextMode && isFT8FreeText(frame, policy.freeTextMode))) {
+      return { ...frame, isFreeText: true };
+    }
+    // Native confidence is backend-specific. Classify station identity separately.
+    if (this.isBareCallsignDecodeFrame(frame) || FT8MessageParser.rawContainsUndecodedCallsign(frame.message)) {
+      return { ...frame, lowConfidence: true };
+    }
+    const isCQ = /^CQ(?:\s|$)/i.test(frame.message.trim());
+    if (!isCQ && !policy.checkBuiltin) return frame;
+    const sender = FT8MessageParser.parseDecodedSenderCallsign(frame.message);
+    const suspect = sender ? policy.checkBuiltin && checkBuiltinCallsign(sender) === 'unusual' : isCQ;
+    return suspect ? { ...frame, lowConfidence: true } : frame;
   }
 
   private isBareCallsignDecodeFrame(frame: FrameMessage): boolean {
@@ -587,7 +609,9 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
       const frame = frames[i];
       if (!frame) continue; // 跳过 undefined 帧
 
-      const message = frame.message.trim();
+      // A free-text payload can render exactly like a protocol message.
+      const text = frame.message.trim();
+      const message = frame.isFreeText ? `custom:${text}` : text;
 
       if (!messageGroups.has(message)) {
         messageGroups.set(message, { frames: [], firstIndex: i });
@@ -934,6 +958,7 @@ export class SlotPackManager extends EventEmitter<SlotPackManagerEvents> {
       // 从后往前遍历frames（最新的在后）
       for (let i = slotPack.frames.length - 1; i >= 0; i--) {
         const frame = slotPack.frames[i];
+        if (frame.isFreeText) continue;
 
         // 跳过发射帧（SNR=-999）
         if (frame.snr === -999) {

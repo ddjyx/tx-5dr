@@ -1152,13 +1152,22 @@
     }
   },
   "callsignAi": {
+    "skipFreeText": "跳过自定义消息",
+    "skipFreeTextHelp": "接收 FT8 时，保留识别出的自由文本，跳过呼号过滤。模型关闭时也有效。",
+    "freeTextMode": "识别方式",
+    "freeTextHint": "智能识别优先使用协议标记。当前解码器未提供标记，智能模式会使用正则表达式。",
+    "freeTextModes": {
+      "smart": "智能识别",
+      "protocol": "仅协议标记",
+      "regex": "正则表达式"
+    },
     "title": "呼号结构检查",
     "description": "配置用于评估呼号结构的模型。此功能无法验证执照或操作员身份。",
     "enabled": "启用呼号检查",
     "enabledDescription": "默认关闭。启用后，可在呼号详情中点击“AI 呼号检测”。",
     "provider": "模型来源",
     "builtin": "内置模型（默认）",
-    "builtinHelp": "在 TX-5DR 服务器上离线分析呼号结构，无需安装 Python、启动模型服务或填写密钥。",
+    "builtinHelp": "启用后，内置模型会离线检查收到的 FT8 发送方呼号。可疑消息会标为低置信度，自动呼叫会跳过它们。",
     "replaceKey": "保存新的模型来源或地址时会移除原服务的密钥。",
     "local": "本地模型服务",
     "api": "API 服务",

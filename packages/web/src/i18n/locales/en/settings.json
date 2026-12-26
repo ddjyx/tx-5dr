@@ -1152,13 +1152,22 @@
     }
   },
   "callsignAi": {
+    "skipFreeText": "Skip custom messages",
+    "skipFreeTextHelp": "Keep recognized FT8 free text and bypass callsign filtering even when the model is off.",
+    "freeTextMode": "Detection method",
+    "freeTextHint": "Smart detection prefers protocol flags. Current decoders omit them, so Smart uses regular expressions.",
+    "freeTextModes": {
+      "smart": "Smart",
+      "protocol": "Protocol flags only",
+      "regex": "Regular expression"
+    },
     "title": "Callsign plausibility check",
     "description": "Configure the model used to assess callsign structure. It cannot verify licensing or operator identity.",
     "enabled": "Enable callsign check",
     "enabledDescription": "Off by default. Enable to use the AI callsign check in callsign details.",
     "provider": "Model source",
     "builtin": "Built-in model (default)",
-    "builtinHelp": "Checks callsign structure offline on the TX-5DR server. Works without Python, a model service or an API key.",
+    "builtinHelp": "When enabled, the built-in model checks received FT8 sender callsigns offline. Suspect messages are marked as low confidence and skipped by automatic calling.",
     "replaceKey": "Saving a different source or URL removes the previous service’s key.",
     "local": "Local model service",
     "api": "API provider",

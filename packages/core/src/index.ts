@@ -3,6 +3,7 @@ export * from './realtime/wsCompatProtocol.js';
 export * from './realtime/RealtimeJitterEstimator.js';
 
 export * from './parser/ft8-message-parser.js';
+export * from './parser/ft8-free-text.js';
 
 // 时钟系统导出
 export * from './clock/ClockSource.js';

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Input, Label, ListBox, Select, Switch, TextField } from '@heroui/react';
 import { api } from '@tx5dr/core';
 import {
-  BUILTIN_CALLSIGN_MODEL, LOCAL_CALLSIGN_AI_DEFAULTS, UserRole,
+  BUILTIN_CALLSIGN_MODEL, FreeTextModeSchema, LOCAL_CALLSIGN_AI_DEFAULTS, UserRole,
   type CallsignAiProvider, type CallsignAiSettings as CallsignAiSettingsData,
 } from '@tx5dr/contracts';
 import { useHasMinRole } from '../../store/authStore';
@@ -14,6 +14,8 @@ const logger = createLogger('CallsignAiSettings');
 
 interface FormState {
   enabled: boolean;
+  skipFreeText: boolean;
+  freeTextMode: CallsignAiSettingsData['freeTextMode'];
   provider: CallsignAiProvider;
   model: string;
   endpoint: string;
@@ -24,6 +26,8 @@ interface FormState {
 function toForm(settings: CallsignAiSettingsData): FormState {
   return {
     enabled: settings.enabled,
+    skipFreeText: settings.skipFreeText,
+    freeTextMode: settings.freeTextMode,
     provider: settings.provider,
     model: settings.model,
     endpoint: settings.endpoint,
@@ -58,6 +62,8 @@ export const CallsignAiSettings: React.FC = () => {
 
   const dirty = useMemo(() => Boolean(saved && form && (
     saved.enabled !== form.enabled ||
+    saved.skipFreeText !== form.skipFreeText ||
+    saved.freeTextMode !== form.freeTextMode ||
     saved.provider !== form.provider ||
     saved.model !== form.model ||
     saved.endpoint !== form.endpoint ||
@@ -72,7 +78,7 @@ export const CallsignAiSettings: React.FC = () => {
     if (!form || !saved || provider === form.provider) return;
     const defaults = provider === 'local' ? LOCAL_CALLSIGN_AI_DEFAULTS : { model: '', endpoint: '' };
     const fields = saved.provider === provider ? toForm(saved) : defaults;
-    setForm({ ...fields, enabled: form.enabled, provider, apiKey: '', clearApiKey: false });
+    setForm({ ...form, model: fields.model, endpoint: fields.endpoint, provider, apiKey: '', clearApiKey: false });
   }
 
   const save = async () => {
@@ -80,10 +86,11 @@ export const CallsignAiSettings: React.FC = () => {
     setSaving(true);
     setError(null);
     try {
+      const { enabled, skipFreeText, freeTextMode } = form;
       const settings = await api.updateCallsignAiSettings(form.provider === 'builtin'
-        ? { enabled: form.enabled, provider: 'builtin' }
+        ? { enabled, skipFreeText, freeTextMode, provider: 'builtin' }
         : {
-            enabled: form.enabled,
+            enabled, skipFreeText, freeTextMode,
             provider: form.provider,
             model: form.model,
             endpoint: form.endpoint,
@@ -196,6 +203,49 @@ export const CallsignAiSettings: React.FC = () => {
               <p className="mt-2 text-xs text-warning">{t('callsignAi.replaceKey')}</p>
             )}
           </SettingsBlock>
+          <SettingsRow
+            label={t('callsignAi.skipFreeText')}
+            description={t('callsignAi.skipFreeTextHelp')}
+            control={(
+              <Switch
+                size="sm"
+                isSelected={form.skipFreeText}
+                isDisabled={!canEdit || loading || saving}
+                onChange={skipFreeText => setForm({ ...form, skipFreeText })}
+                aria-label={t('callsignAi.skipFreeText')}
+              >
+                <Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
+              </Switch>
+            )}
+          />
+          {form.skipFreeText && (
+            <SettingsRow
+              label={t('callsignAi.freeTextMode')}
+              description={t('callsignAi.freeTextHint')}
+              control={(
+                <Select
+                  aria-label={t('callsignAi.freeTextMode')}
+                  value={form.freeTextMode}
+                  isDisabled={!canEdit || loading || saving}
+                  onChange={key => {
+                    const mode = FreeTextModeSchema.safeParse(key);
+                    if (mode.success) setForm({ ...form, freeTextMode: mode.data });
+                  }}
+                >
+                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {FreeTextModeSchema.options.map(mode => (
+                        <ListBox.Item key={mode} id={mode} textValue={t(`callsignAi.freeTextModes.${mode}`)}>
+                          {t(`callsignAi.freeTextModes.${mode}`)}<ListBox.ItemIndicator />
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              )}
+            />
+          )}
         </SettingsSection>
       )}
     </SettingsPage>

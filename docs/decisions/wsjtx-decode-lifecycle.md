@@ -3,6 +3,24 @@
 Status: accepted. Scope: FT8/FT4 receive decoding backed by wsjtx-lib 2.2.x
 and the optional `@boybook/ft8rs-node` FT8 receiver.
 
+For FT8 reception, SlotPackManager classifies progressive and batch results
+before deduplication. Bare callsigns, partial decodes, malformed CQ messages
+and senders flagged by the enabled built-in model remain visible with
+`lowConfidence`. The flag refers to station identity and is independent of
+native decoder confidence. It excludes the decode from automatic calls,
+including late decisions and name-only proposals based on the same observation.
+External services require a manual check. The optional frame field
+`isFreeText` carries the classification through history and WebSocket delivery.
+Free text retains its original spelling and has no station identity. Observers
+receive `custom` while automatic decisions exclude these frames.
+
+The callsign settings `skipFreeText` and `freeTextMode` default to true and
+`smart` independently of the manual model check. Smart mode prefers a decoder's
+77-bit type (i3=0, n3=0 for free text). Current bindings omit those fields,
+so smart mode uses the same conservative 13-character rules as `regex`.
+`protocol` requires a decoder marker for the exemption. A positive decoder
+marker always excludes the frame from automatic decisions.
+
 `decodeWindowSettings.ft8Decoder` defaults to `wsjtx-lib` when omitted. Older
 settings writers preserve this selection. At the first window the scheduler
 captures the receiver, profile, DX target and dial context for the whole slot.

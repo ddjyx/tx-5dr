@@ -770,7 +770,7 @@ function containsCallsign(message: string, callsign: string): boolean {
 
 function buildFrameMessageKey(frame: FrameMessage, slotStartMs: number): string {
   return [
-    'RX',
+    frame.isFreeText ? 'FREE' : 'RX',
     slotStartMs,
     frame.message,
   ].join(':');
@@ -778,7 +778,7 @@ function buildFrameMessageKey(frame: FrameMessage, slotStartMs: number): string 
 
 function buildRxDisplayMessageKey(slotStartMs: number, message: FrameDisplayMessage): string {
   return [
-    'RX',
+    message.isFreeText ? 'FREE' : 'RX',
     slotStartMs,
     message.message,
   ].join(':');
@@ -864,7 +864,7 @@ function buildHeaderContextKey(frequencyContext?: SlotPackFrequencyContext): str
 
 function frameToDisplayMessage(frame: FrameMessage, slotStartMs: number): FrameDisplayMessage {
   const utcSeconds = new Date(slotStartMs).toISOString().slice(11, 19);
-  const locationInfo = parseFT8LocationInfo(frame.message);
+  const locationInfo = frame.isFreeText ? {} : parseFT8LocationInfo(frame.message);
 
   return {
     utc: utcSeconds,
@@ -872,6 +872,8 @@ function frameToDisplayMessage(frame: FrameMessage, slotStartMs: number): FrameD
     dt: frame.snr === -999 ? '-' : frame.dt,
     freq: Math.round(frame.freq),
     message: frame.message,
+    ...(frame.isFreeText && { isFreeText: true }),
+    ...(frame.lowConfidence && { lowConfidence: true }),
     ...(locationInfo.callsign && { locationCallsign: locationInfo.callsign }),
     ...(locationInfo.country && { country: locationInfo.country }),
     ...(locationInfo.countryZh && { countryZh: locationInfo.countryZh }),
@@ -884,7 +886,7 @@ function frameToDisplayMessage(frame: FrameMessage, slotStartMs: number): FrameD
     }),
     ...(locationInfo.state && { state: locationInfo.state }),
     ...(locationInfo.stateConfidence && { stateConfidence: locationInfo.stateConfidence }),
-    ...(frame.logbookAnalysis && { logbookAnalysis: frame.logbookAnalysis }),
+    ...(!frame.isFreeText && frame.logbookAnalysis && { logbookAnalysis: frame.logbookAnalysis }),
   };
 }
 

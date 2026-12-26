@@ -9,13 +9,26 @@ export const LOCAL_CALLSIGN_AI_DEFAULTS = {
   endpoint: 'http://127.0.0.1:11434/v1/chat/completions',
 };
 
+export const FreeTextModeSchema = z.enum(['smart', 'protocol', 'regex']);
+export type FreeTextMode = z.infer<typeof FreeTextModeSchema>;
+const freeTextFields = {
+  skipFreeText: z.boolean().default(true),
+  freeTextMode: FreeTextModeSchema.default('smart'),
+};
+const freeTextUpdate = {
+  skipFreeText: z.boolean().optional(),
+  freeTextMode: FreeTextModeSchema.optional(),
+};
+
 const builtin = z.object({
+  ...freeTextFields,
   enabled: z.boolean(),
   provider: z.literal('builtin'),
   model: z.literal(BUILTIN_CALLSIGN_MODEL).default(BUILTIN_CALLSIGN_MODEL),
   endpoint: z.literal('').default(''),
 });
 const external = z.object({
+  ...freeTextFields,
   enabled: z.boolean(),
   provider: CallsignAiProviderSchema.exclude(['builtin']),
   model: z.string().trim().min(1).max(200),
@@ -31,6 +44,8 @@ export type CallsignAiConfig = z.infer<typeof CallsignAiConfigSchema>;
 
 export const DEFAULT_CALLSIGN_AI_CONFIG: CallsignAiConfig = {
   enabled: false,
+  skipFreeText: true,
+  freeTextMode: 'smart',
   provider: 'builtin',
   model: BUILTIN_CALLSIGN_MODEL,
   endpoint: '',
@@ -44,8 +59,8 @@ export const CallsignAiSettingsSchema = z.discriminatedUnion('provider', [
 export type CallsignAiSettings = z.infer<typeof CallsignAiSettingsSchema>;
 
 export const UpdateCallsignAiSettingsSchema = z.discriminatedUnion('provider', [
-  builtin.pick({ enabled: true, provider: true }),
-  external.extend({ apiKey: apiKey.optional(), clearApiKey: z.boolean().optional() })
+  builtin.pick({ enabled: true, provider: true }).extend(freeTextUpdate),
+  external.extend({ ...freeTextUpdate, apiKey: apiKey.optional(), clearApiKey: z.boolean().optional() })
     .refine(value => !(value.clearApiKey && value.apiKey), {
       message: 'Choose either a new API key or clear the existing API key',
     }),

@@ -64,7 +64,7 @@ export function buildHeardStations(
   };
   for (const frame of slotPack.frames) {
     // -999 marks this station's own transmitted frames.
-    if (frame.snr === -999) continue;
+    if (frame.snr === -999 || frame.isFreeText) continue;
     let sender: ReturnType<typeof FT8MessageParser.parseDecodedSender>;
     try {
       sender = FT8MessageParser.parseDecodedSender(frame.message);

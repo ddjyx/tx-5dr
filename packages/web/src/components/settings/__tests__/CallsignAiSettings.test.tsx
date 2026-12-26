@@ -18,6 +18,7 @@ afterEach(() => {
 
 it('enables the built-in classifier without asking for an external model, URL or key', async () => {
   const settings = {
+    skipFreeText: true, freeTextMode: 'smart',
     enabled: false, provider: 'builtin', model: BUILTIN_CALLSIGN_MODEL, endpoint: '', apiKeyConfigured: false,
   } as const;
   vi.spyOn(api, 'getCallsignAiSettings').mockResolvedValue(settings);
@@ -26,7 +27,10 @@ it('enables the built-in classifier without asking for an external model, URL or
   expect(screen.getByText(BUILTIN_CALLSIGN_MODEL)).toBeTruthy();
   expect(screen.queryByLabelText('callsignAi.endpoint')).toBeNull();
   expect(screen.queryByLabelText('callsignAi.apiKey')).toBeNull();
-  fireEvent.click(screen.getByRole('switch'));
+  expect(screen.getByText('callsignAi.freeTextMode')).toBeTruthy();
+  fireEvent.click(screen.getByRole('switch', { name: 'callsignAi.skipFreeText' }));
+  expect(screen.queryByText('callsignAi.freeTextMode')).toBeNull();
+  fireEvent.click(screen.getByRole('switch', { name: 'callsignAi.enabled' }));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'callsignAi.save' })); });
-  expect(save).toHaveBeenCalledWith({ provider: 'builtin', enabled: true });
+  expect(save).toHaveBeenCalledWith({ provider: 'builtin', enabled: true, skipFreeText: false, freeTextMode: 'smart' });
 });

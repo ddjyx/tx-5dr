@@ -40,7 +40,7 @@ export function summarizeLatestSlot(slotPacks: readonly SlotPack[], myGrid: stri
   const newDxcc = new Set<string>();
   let farthest: LatestSlotSummary['farthest'] = null;
   for (const frame of latest.frames) {
-    if (!isReceived(frame)) continue;
+    if (!isReceived(frame) || frame.isFreeText) continue;
     const analysis = frame.logbookAnalysis;
     // The logbook analysis names the sender; without it, only a reliably decoded one counts.
     const callsign = analysis?.callsign ?? FT8MessageParser.parseDecodedSenderCallsign(frame.message);

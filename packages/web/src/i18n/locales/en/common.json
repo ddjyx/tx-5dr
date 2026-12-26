@@ -141,6 +141,7 @@
     "waitingSignal": "Waiting for signal..."
   },
   "framesTable": {
+    "lowConfidence": "Low confidence",
     "freq": "Freq",
     "message": "Message",
     "location": "Location",

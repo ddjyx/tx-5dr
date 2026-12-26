@@ -54,6 +54,8 @@ export interface FrameDisplayMessage {
   dt: number | '-';
   freq: number;
   message: string;
+  isFreeText?: boolean;
+  lowConfidence?: boolean;
   operatorId?: string;
   streamId?: string;
   emphasisCallsigns?: string[];
@@ -340,6 +342,7 @@ interface MessageRowProps {
   strategyMessagePresentation?: StrategyMessagePresentationProjection;
   cycleBackgrounds: FrameTableCycleBackgrounds['light'];
   isZh: boolean;
+  lowConfidenceLabel: string;
   highlightTypeLabels: Record<string, string>;
   getHighestPriorityHighlight: (analysis: NonNullable<FrameDisplayMessage['logbookAnalysis']>) => HighlightType | null;
   getHighlightColor: (type: HighlightType) => string;
@@ -351,7 +354,7 @@ interface MessageRowProps {
 const MessageRow = React.memo<MessageRowProps>(({
   message, group, isFirstInGroup, isLastInGroup, gridCols, isNarrow, myCallsigns, targetCallsigns,
   showLogbookAnalysisVisuals, enableCallsignPopover, queueCallsignOrder, strategyName, strategyMessagePresentation,
-  cycleBackgrounds, isZh, highlightTypeLabels,
+  cycleBackgrounds, isZh, highlightTypeLabels, lowConfidenceLabel,
   getHighestPriorityHighlight, getHighlightColor,
   onDoubleClick, onMouseEnter, onMouseLeave,
 }) => {
@@ -370,7 +373,7 @@ const MessageRow = React.memo<MessageRowProps>(({
       logbook: {
         enabled: showLogbookAnalysisVisuals,
         worked: message.db !== 'TX' && message.logbookAnalysis?.isNewCallsign === false,
-        isSpecialMessage: isSpecialMessageType(message.message),
+        isSpecialMessage: !message.isFreeText && isSpecialMessageType(message.message),
         highlight: highlightType ? {
           label: highlightTypeLabels[highlightType],
           color: getHighlightColor(highlightType),
@@ -553,6 +556,11 @@ const MessageRow = React.memo<MessageRowProps>(({
           >
             {message.message}
           </span>
+          {message.lowConfidence && message.db !== 'TX' && (
+            <Chip size="sm" color="warning" variant="soft" className="h-4 shrink-0 font-medium">
+              <Chip.Label>{lowConfidenceLabel}</Chip.Label>
+            </Chip>
+          )}
           {badgeNodes}
         </span>
       </div>
@@ -980,6 +988,7 @@ export const FramesTable: React.FC<FramesTableProps> = React.memo(({ groups, cla
                           strategyMessagePresentation={strategyMessagePresentation}
                           cycleBackgrounds={cycleBackgrounds}
                           isZh={isZh}
+                          lowConfidenceLabel={t('common:framesTable.lowConfidence')}
                           highlightTypeLabels={highlightTypeLabels}
                           getHighestPriorityHighlight={getHighestPriorityHighlight}
                           getHighlightColor={getHighlightColor}
